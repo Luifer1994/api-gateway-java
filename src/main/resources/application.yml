@@ -1,0 +1,39 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      # 1. Configuración Global de CORS
+      globalcors:
+        add-to-simple-url-handler-mapping: true
+        cors-configurations:
+          "[/**]":
+            allowedOrigins:
+              - "http://localhost:5173"
+              - "http://127.0.0.1:5173"
+            allowedMethods: "GET,POST,PUT,DELETE,OPTIONS"
+            allowedHeaders: "*"
+            allowCredentials: true
+
+      # 2. FILTRO PARA ELIMINAR DUPLICADOS
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
+
+      # 3. Rutas
+      routes:
+        # --- RUTA PÚBLICA (Sin filtro de seguridad) ---
+        - id: auth
+          uri: ${URI_AUTH:http://localhost:8081}
+          predicates:
+            - Path=/auth/**
+
+        # --- RUTAS PROTEGIDAS (Requieren Token JWT) ---
+        - id: users
+          uri: ${URI_USER:http://localhost:8082}
+          predicates:
+            - Path=/users/**
+          filters:
+            - name: AuthenticationFilter # Llama a tu clase AuthenticationFilter.java
