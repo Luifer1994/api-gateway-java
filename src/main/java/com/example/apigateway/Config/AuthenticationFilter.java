@@ -6,6 +6,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.databind.SerializationFeature; // Importante
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.springframework.context.MessageSource;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -31,8 +32,11 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
             .registerModule(new JavaTimeModule())
             .configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, false);
 
-    public AuthenticationFilter() {
+    private final MessageSource messageSource;
+
+    public AuthenticationFilter(MessageSource messageSource) {
         super(Config.class);
+        this.messageSource = messageSource;
     }
 
     public static class Config {
@@ -44,7 +48,7 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
             String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
 
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-                return onError(exchange, "Missing or invalid Authorization header", HttpStatus.UNAUTHORIZED);
+                return onError(exchange, "security.auth.required", HttpStatus.UNAUTHORIZED);
             }
 
             try {
@@ -52,15 +56,21 @@ public class AuthenticationFilter extends AbstractGatewayFilterFactory<Authentic
                 Jwts.parser().verifyWith(KEY).build().parseSignedClaims(token);
                 return chain.filter(exchange);
             } catch (Exception e) {
-                return onError(exchange, "Invalid or expired token", HttpStatus.UNAUTHORIZED);
+                return onError(exchange, "security.token.invalid", HttpStatus.UNAUTHORIZED);
             }
         };
     }
 
-    private Mono<Void> onError(ServerWebExchange exchange, String message, HttpStatus status) {
+    private Mono<Void> onError(ServerWebExchange exchange, String key, HttpStatus status) {
         exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
 
+        java.util.Locale locale = exchange.getLocaleContext().getLocale();
+        if (locale == null) {
+            locale = java.util.Locale.ENGLISH;
+        }
+
+        String message = messageSource.getMessage(key, null, key, locale);
         ResponseEntity<Object> entity = HttpResponse.send(message, status);
 
         try {
